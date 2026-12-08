@@ -5,9 +5,12 @@ const { DatabaseSync } = require('node:sqlite');
 const { DB_PATH } = require('../paths');
 
 let db = null;
+let current = DB_PATH; // each workspace has its own database file
+const setPath = (p) => { current = p || DB_PATH; };
+const currentPath = () => current;
 
 const open = () => {
-  db = new DatabaseSync(DB_PATH);
+  db = new DatabaseSync(current);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
 };
 
@@ -74,6 +77,29 @@ CREATE TABLE IF NOT EXISTS invoices (
 -- App settings shared by the UI, PDF export and the MCP server (key → JSON)
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 
+-- Content creators: videos / posts through their pipeline
+CREATE TABLE IF NOT EXISTS content_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT, platforms TEXT DEFAULT '[]', format TEXT,
+  stage TEXT DEFAULT 'Idea', publish_date DATE, url TEXT, folder_path TEXT, cover_url TEXT, client_id INTEGER, deal_amount REAL DEFAULT 0,
+  views INTEGER DEFAULT 0, likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, notes TEXT, position INTEGER DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL);
+
+-- Small business: products, orders (sales) and purchases / expenses
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, sku TEXT, category TEXT, price REAL DEFAULT 0, cost REAL DEFAULT 0,
+  stock INTEGER DEFAULT 0, low_stock INTEGER DEFAULT 3, image_url TEXT, folder_path TEXT, description TEXT, active INTEGER DEFAULT 1,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, client_id INTEGER, customer_name TEXT, phone TEXT, address TEXT, channel TEXT DEFAULT 'Facebook',
+  items TEXT DEFAULT '[]', shipping REAL DEFAULT 0, discount REAL DEFAULT 0, status TEXT DEFAULT 'New', date DATE, notes TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL);
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, supplier TEXT, category TEXT, amount REAL DEFAULT 0, date DATE,
+  product_id INTEGER, qty INTEGER DEFAULT 0, notes TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL);
+
 CREATE INDEX IF NOT EXISTS idx_projects_client ON projects(client_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
 CREATE INDEX IF NOT EXISTS idx_payments_project ON payments(project_id);
@@ -86,13 +112,14 @@ const backup = () => {
   try {
     const fs = require('fs');
     const path = require('path');
-    if (!fs.existsSync(DB_PATH)) return;
+    if (!fs.existsSync(current)) return;
+    const base = path.basename(current, '.db');
     const dir = path.join(path.dirname(DB_PATH), 'backups');
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `order-studio-${new Date().toISOString().slice(0, 10)}.db`);
+    const file = path.join(dir, `${base}-${new Date().toISOString().slice(0, 10)}.db`);
     if (!fs.existsSync(file)) {
       db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
-      fs.readdirSync(dir).filter((f) => f.endsWith('.db')).sort().slice(0, -7).forEach((f) => fs.rmSync(path.join(dir, f)));
+      fs.readdirSync(dir).filter((f) => f.startsWith(`${base}-`) && f.endsWith('.db')).sort().slice(0, -7).forEach((f) => fs.rmSync(path.join(dir, f)));
     }
   } catch { /* backups are best-effort */ }
 };
@@ -112,6 +139,8 @@ const initialize = () => new Promise((resolve, reject) => {
     addColumn('clients', 'tax_id', 'TEXT');
     addColumn('board_cards', 'task_id', 'INTEGER');
     addColumn('board_lists', 'is_done', 'INTEGER DEFAULT 0');
+    addColumn('boards', 'use_cover', 'INTEGER DEFAULT 1');
+    addColumn('projects', 'folder_path', 'TEXT');
     db.exec('CREATE INDEX IF NOT EXISTS idx_cards_task ON board_cards(task_id)');
     resolve();
   } catch (e) { reject(e); }
@@ -140,4 +169,4 @@ const raw = () => db;
 const close = () => { try { db?.close(); } catch { /* ignore */ } db = null; };
 const reopen = () => { close(); return initialize(); };
 
-module.exports = { initialize, run, get, all, transaction, raw, close, reopen, get db() { return db; } };
+module.exports = { initialize, run, get, all, transaction, raw, close, reopen, setPath, currentPath, get db() { return db; } };

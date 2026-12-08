@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('orderStudio', {
   installUpdate: () => ipcRenderer.invoke('update:install'),
   openReleasePage: () => ipcRenderer.invoke('update:open-page'),
   onUpdateAvailable: (cb) => { const h = (_e, i) => cb(i); ipcRenderer.on('update:available', h); return () => ipcRenderer.removeListener('update:available', h); },
+  onUpdateOpen: (cb) => { const h = () => cb(); ipcRenderer.on('update:open', h); return () => ipcRenderer.removeListener('update:open', h); },
   onUpdateProgress: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('update:progress', h); return () => ipcRenderer.removeListener('update:progress', h); },
   onFocus: (cb) => { const h = (_e, f) => cb(f); ipcRenderer.on('win:focus', h); return () => ipcRenderer.removeListener('win:focus', h); },
 });

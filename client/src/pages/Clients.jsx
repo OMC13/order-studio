@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { ExternalLink as CtxOpen, Eye as CtxPeek, Pencil as CtxEdit, FolderPlus as CtxProject, StickyNote as CtxNote, FolderOpen as CtxFolder, ReceiptText as CtxInvoice, CheckSquare as CtxSelect, Trash2 as CtxDelete } from 'lucide-react';
 import { openContextMenu } from '../components/ContextMenu';
 import { useNavigate } from 'react-router-dom';
+import Marquee, { applyMarquee } from '../components/Marquee';
+import { useWorkspace } from '../components/Workspaces';
 import { ArrowDownAZ, ArrowDownUp, CalendarClock, CircleDollarSign, CircleUserRound, Briefcase, LayoutGrid, ListChecks, MousePointerClick, Rows3, Search, UserPlus, Users } from 'lucide-react';
 import { Page, PageHeader, Segmented, SearchInput, Empty, Skeletons, CountUp, listContainer, listItem } from '../components/ui';
 import { CustomToolbar, FilterChips, SortMenu, SaveOrderBar, SelectionBar, SortableCollection } from '../components/collection';
@@ -22,6 +24,7 @@ const GRID = {
 
 export default function Clients() {
   const { t, dataVersion, requestCreate, confirm, toast, bump } = useApp();
+  const { label: wsLabel } = useWorkspace();
   const [clients, setClients] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -134,7 +137,7 @@ export default function Clients() {
 
   return (
     <Page>
-      <PageHeader eyebrow={t('directory')} title={t('clientsTitle')} accent={t('clientsAccent')} subtitle={t('clientsSub')}
+      <PageHeader eyebrow={t('directory')} title={wsLabel('clients') === t('clients') ? t('clientsTitle') : wsLabel('clients')} accent={wsLabel('clients') === t('clients') ? t('clientsAccent') : undefined} subtitle={t('clientsSub')}
         actions={<div className="flex flex-col items-end gap-4">
           <div className="hidden sm:flex gap-3">
             <div className="surface px-5 py-3.5 min-w-[150px]"><p className="kicker">{t('totalPartners')}</p><p className="font-display text-[1.7rem] font-extrabold text-ink leading-tight"><CountUp value={clients.length} /></p></div>
@@ -154,16 +157,16 @@ export default function Clients() {
         <Empty icon={Users} title={clients.length ? t('noMatches') : t('noClientsYet')} text={clients.length ? t('noMatchesText') : t('noClientsText')}
           action={clients.length ? <button className="btn btn-soft" onClick={() => { setSearch(''); setStatus(null); }}>{t('clearFilters')}</button> : <button className="btn btn-primary" onClick={() => requestCreate('client')}><UserPlus size={16} />{t('addClient')}</button>} />
       ) : (
-        <div key={view}>
+        <Marquee key={view} onSelect={applyMarquee(selection)} className="min-h-[50vh]">
           <SortableCollection items={rendered} onReorder={onReorder} disabled={selection.mode} className={GRID[view]} layout={view}
             renderItem={(c, overlay) => (
-              <div className={overlay ? 'h-full' : 'h-full rise'} style={overlay ? undefined : { animationDelay: `${Math.min(indexOf.get(c.id) || 0, 12) * 28}ms` }} {...(overlay ? {} : longPress.bind(c.id))} onContextMenu={overlay ? undefined : (e) => clientMenu(e, c)}>
+              <div data-select-id={overlay ? undefined : c.id} className={overlay ? 'h-full' : 'h-full rise'} style={overlay ? undefined : { animationDelay: `${Math.min(indexOf.get(c.id) || 0, 12) * 28}ms` }} {...(overlay ? {} : longPress.bind(c.id))} onContextMenu={overlay ? undefined : (e) => clientMenu(e, c)}>
                 <Card client={c} overlay={overlay} onOpen={open} onEdit={edit} onDelete={remove} onFolder={folder}
                   selecting={selection.mode} selected={selection.has(c.id)} />
               </div>
             )} />
           {Sentinel}
-        </div>
+        </Marquee>
       )}
       {!loading && visible.length > 0 && <p className="text-center text-xs text-ink-3 mt-8">{t('showingN', { a: visible.length, b: clients.length })} · {t('dragTip')}</p>}
 

@@ -15,7 +15,7 @@ import { iconOf, Page, Avatar, Popover, MenuItem, MenuSep, Empty, SearchInput } 
 import { BOARD_COLORS } from '../components/BoardModal';
 import CardModal, { LABEL_COLORS } from '../components/CardModal';
 import { boardsAPI, errorMessage } from '../lib/api';
-import { cn, daysUntil, fmtShort } from '../lib/utils';
+import { assetUrl, cn, daysUntil, fmtShort } from '../lib/utils';
 import { useEvent } from '../lib/hooks';
 import { useApp, useT } from '../context/AppContext';
 
@@ -338,10 +338,14 @@ export default function BoardView() {
     <div className="h-[calc(100vh-76px-var(--titlebar,0px))] flex flex-col">
       {/* Header */}
       <div className="relative shrink-0 px-5 sm:px-8 lg:px-10 pt-5 pb-5">
-        <div className={cn('absolute inset-x-0 top-0 h-40 opacity-[.13] dark:opacity-25 bg-gradient-to-b pointer-events-none', BOARD_COLORS[board.color] || BOARD_COLORS.indigo)} style={{ maskImage: 'linear-gradient(to bottom, black, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black, transparent)' }} />
+        {board.project_cover && board.use_cover !== 0
+          ? <img src={assetUrl(board.project_cover)} alt="" className="absolute inset-x-0 top-0 h-44 w-full object-cover opacity-40 dark:opacity-30 pointer-events-none" style={{ maskImage: 'linear-gradient(to bottom, black 30%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black 30%, transparent)' }} />
+          : <div className={cn('absolute inset-x-0 top-0 h-40 opacity-[.13] dark:opacity-25 bg-gradient-to-b pointer-events-none', BOARD_COLORS[board.color] || BOARD_COLORS.indigo)} style={{ maskImage: 'linear-gradient(to bottom, black, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black, transparent)' }} />}
         <div className="relative flex flex-wrap items-center gap-3">
           <Link to="/boards" className="btn btn-ghost btn-icon h-10 w-10"><ArrowLeft size={18} className="rtl:-scale-x-100" /></Link>
-          <div className={cn('w-10 h-10 rounded-xl bg-gradient-to-br grid place-items-center text-white shadow-soft', BOARD_COLORS[board.color] || BOARD_COLORS.indigo)}><Kanban size={18} /></div>
+          {board.project_cover && board.use_cover !== 0
+            ? <img src={assetUrl(board.project_cover)} alt="" className="w-10 h-10 rounded-xl object-cover shadow-soft" />
+            : <div className={cn('w-10 h-10 rounded-xl bg-gradient-to-br grid place-items-center text-white shadow-soft', BOARD_COLORS[board.color] || BOARD_COLORS.indigo)}><Kanban size={18} /></div>}
           <div className="min-w-0">
             <h1 className="font-display text-2xl sm:text-[1.7rem] font-extrabold tracking-[-0.03em] text-ink truncate leading-tight">{board.title}</h1>
             <p className="text-xs text-ink-3 flex items-center gap-2">

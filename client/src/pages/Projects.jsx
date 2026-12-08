@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Marquee, { applyMarquee } from '../components/Marquee';
+import { useWorkspace } from '../components/Workspaces';
 import { ExternalLink as CtxOpen, Eye as CtxPeek, Pencil as CtxEdit, ListPlus as CtxTask, Kanban as CtxBoard, ReceiptText as CtxInvoice, PauseCircle as CtxPause, XCircle as CtxCancel, PlayCircle as CtxResume, CheckSquare as CtxSelect, Trash2 as CtxDelete } from 'lucide-react';
 import { openContextMenu } from '../components/ContextMenu';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -26,6 +28,7 @@ const GRID = {
 
 export default function Projects() {
   const { t, dataVersion, requestCreate, confirm, toast, bump } = useApp();
+  const { label: wsLabel } = useWorkspace();
   const nav = useNavigate();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -176,7 +179,7 @@ export default function Projects() {
 
   return (
     <Page>
-      <PageHeader eyebrow={t('workspaceManagement')} title={t('projects')} subtitle={t('projectsSub')}
+      <PageHeader eyebrow={t('workspaceManagement')} title={wsLabel('projects')} subtitle={t('projectsSub')}
         actions={<>
           <button onClick={() => (selection.mode ? selection.exit() : selection.begin())} className={cn('btn h-11', selection.mode ? 'btn-primary' : 'btn-soft')}><MousePointerClick size={17} />{t('select')}</button>
           <button onClick={() => requestCreate('project')} className="btn btn-primary h-11"><Plus size={18} />{t('newProject')}</button>
@@ -214,16 +217,16 @@ export default function Projects() {
       ) : view === 'board' ? (
         <ProjectBoard projects={visible} onOpen={(p) => setDrawer(p)} onMove={move} columns={status ? [status] : PROJECT_STATUSES} />
       ) : (
-        <div key={view}>
+        <Marquee key={view} onSelect={applyMarquee(selection)} className="min-h-[50vh]">
           <SortableCollection items={rendered} onReorder={onReorder} disabled={selection.mode} className={GRID[view]} layout={view}
             renderItem={(p, overlay) => (
-              <div className={overlay ? 'h-full' : 'h-full rise'} style={overlay ? undefined : { animationDelay: `${Math.min(indexOf.get(p.id) || 0, 12) * 28}ms` }} {...(overlay ? {} : longPress.bind(p.id))} onContextMenu={overlay ? undefined : (e) => projectMenu(e, p)}>
+              <div data-select-id={overlay ? undefined : p.id} className={overlay ? 'h-full' : 'h-full rise'} style={overlay ? undefined : { animationDelay: `${Math.min(indexOf.get(p.id) || 0, 12) * 28}ms` }} {...(overlay ? {} : longPress.bind(p.id))} onContextMenu={overlay ? undefined : (e) => projectMenu(e, p)}>
                 <Card project={p} overlay={overlay} onOpen={open} onEdit={edit} onDelete={remove}
                   selecting={selection.mode} selected={selection.has(p.id)} />
               </div>
             )} />
           {Sentinel}
-        </div>
+        </Marquee>
       )}
 
       {!loading && visible.length > 0 && view !== 'board' && (

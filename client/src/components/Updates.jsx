@@ -11,6 +11,7 @@ export function useUpdates() {
   const [info, setInfo] = useState(null);
   const [open, setOpen] = useState(false);
   useEffect(() => bridge()?.onUpdateAvailable?.((i) => setInfo(i)), []);
+  useEffect(() => bridge()?.onUpdateOpen?.(() => setOpen(true)), []);
   return { info, setInfo, open, setOpen };
 }
 
@@ -21,6 +22,29 @@ export function UpdateBadge({ info, onClick }) {
     <button onClick={onClick} className="h-9 px-3 rounded-xl bg-brand text-brand-on text-xs font-bold flex items-center gap-1.5 shadow-glow hover:brightness-110 transition fade-in" title={t('updateAvailable')}>
       <ArrowDownToLine size={14} />{t('updateTo', { v: info.version })}
     </button>
+  );
+}
+
+// Slides in at the top right when a new version is found (once per version)
+export function UpdateToast({ info, onOpen }) {
+  const { t } = useApp();
+  const [gone, setGone] = useState(() => localStorage.getItem('os-update-dismissed'));
+  if (!info?.available || gone === info.version) return null;
+  const dismiss = () => { localStorage.setItem('os-update-dismissed', info.version); setGone(info.version); };
+  return (
+    <div className="fixed top-14 end-5 z-[88] w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl bg-card shadow-pop ring-1 ring-brand/30 p-4 update-toast">
+      <div className="flex items-start gap-3">
+        <span className="w-10 h-10 rounded-xl bg-brand text-brand-on grid place-items-center shrink-0 animate-[bounce_1s_ease_2]"><Sparkles size={18} /></span>
+        <div className="flex-1 min-w-0">
+          <p className="font-bold text-ink text-sm">{t('updateAvailable')}</p>
+          <p className="text-[12px] text-ink-3 mt-0.5">Order Studio {info.version}</p>
+          <div className="flex gap-2 mt-3">
+            <button onClick={() => { dismiss(); onOpen(); }} className="btn btn-primary btn-sm"><ArrowDownToLine size={13} />{t('updateNow')}</button>
+            <button onClick={dismiss} className="btn btn-ghost btn-sm">{t('later')}</button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -134,6 +134,27 @@ export const boardsAPI = {
   deleteCard: (cardId) => api.delete(`/boards/cards/${cardId}`),
 };
 
+export const workspacesAPI = {
+  list: () => api.get('/workspaces'),
+  create: (data) => api.post('/workspaces', data),
+  update: (id, data) => api.put(`/workspaces/${id}`, data),
+  remove: (id) => api.delete(`/workspaces/${id}`),
+  activate: (id) => api.post(`/workspaces/${id}/activate`),
+};
+
+const crudAPI = (base) => ({
+  getAll: () => api.get(base),
+  get: (id) => api.get(`${base}/${id}`),
+  create: (data) => api.post(base, data),
+  update: (id, data) => api.put(`${base}/${id}`, data),
+  delete: (id) => api.delete(`${base}/${id}`),
+});
+export const contentAPI = { ...crudAPI('/content'), moveStages: (moves) => api.put('/content-stages', { moves }) };
+export const productsAPI = crudAPI('/products');
+export const ordersAPI = crudAPI('/orders');
+export const expensesAPI = crudAPI('/expenses');
+export const businessAPI = { stats: () => api.get('/business/stats') };
+
 export const errorMessage = (err, fallback = 'Something went wrong') =>
   err?.response?.data?.error || err?.message || fallback;
 

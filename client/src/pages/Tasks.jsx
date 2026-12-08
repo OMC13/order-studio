@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarDays, Columns3, Briefcase, GanttChart, ListTodo, MousePointerClick, Pencil, Plus, Rows3, Trash2, AlertTriangle, Sun, Clock, CircleSlash, CheckCircle2 } from 'lucide-react';
 import { openContextMenu } from '../components/ContextMenu';
+import Marquee, { applyMarquee } from '../components/Marquee';
 import { Check as CtxCheck, ExternalLink as CtxOpen, Pencil as CtxEdit, Briefcase as CtxProject, CheckSquare as CtxSelect, Trash2 as CtxDelete } from 'lucide-react';
 import { Page, PageHeader, Segmented, SearchInput, Popover, MenuItem, Tag, TaskCheck, Empty, Skeletons, SelectTick, listContainer, listItem } from '../components/ui';
 import { FilterChips, SelectionBar } from '../components/collection';
@@ -95,7 +96,7 @@ export default function Tasks() {
   const upcoming = tasks.filter((x) => !x.completed && x.due_date && daysUntil(x.due_date) >= 0).sort((a, b) => parseDate(a.due_date) - parseDate(b.due_date)).slice(0, 3);
 
   const TaskCard = (x, { compact } = {}) => (
-    <div key={x.id} className="rise">
+    <div key={x.id} className="rise" data-select-id={x.id}>
     <div draggable={view === 'board' && !selection.mode} onDragStart={() => setDragId(x.id)} onDragEnd={() => setDragId(null)}
       onClick={(e) => click(x, e)} {...longPress.bind(x.id)} onContextMenu={(e) => taskMenu(e, x)}
       className={cn('group relative p-5 rounded-3xl bg-card cursor-pointer select-none transition-all duration-200 hover:shadow-lift hover:-translate-y-0.5 dark:ring-1 dark:ring-line/60 dark:hover:ring-brand/40',
@@ -121,7 +122,7 @@ export default function Tasks() {
   );
 
   const Row = (x) => (
-    <div key={x.id} onClick={(e) => click(x, e)} {...longPress.bind(x.id)} onContextMenu={(e) => taskMenu(e, x)}
+    <div key={x.id} data-select-id={x.id} onClick={(e) => click(x, e)} {...longPress.bind(x.id)} onContextMenu={(e) => taskMenu(e, x)}
       className={cn('rise group grid grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1fr)_110px_120px_auto] items-center gap-4 px-4 py-3.5 rounded-2xl bg-card cursor-pointer select-none transition-all hover:shadow-lift dark:hover:ring-1 dark:hover:ring-brand/30',
         selection.has(x.id) && 'ring-2 ring-brand', selection.mode && !selection.has(x.id) && 'opacity-50')}>
       {selection.mode ? <SelectTick on={selection.has(x.id)} /> : <TaskCheck checked={!!x.completed} onChange={() => toggle(x)} disabled={locked(x)} />}
@@ -170,6 +171,7 @@ export default function Tasks() {
         <Segmented value={view} onChange={setView} layoutId="task-view" options={[{ value: 'board', icon: Columns3, label: t('board') }, { value: 'list', icon: Rows3, label: t('list') }, { value: 'timeline', icon: GanttChart, label: t('timelineView') }]} />
       </div>
 
+      <Marquee onSelect={applyMarquee(selection)} className="min-h-[40vh]">
       {loading ? <div className="grid md:grid-cols-2 gap-5"><Skeletons count={4} className="h-44 rounded-3xl" /></div> : tasks.length === 0 ? (
         <Empty icon={ListTodo} title={t('noTasksYet')} text={t('noTasksText')} action={<button onClick={() => requestCreate('task')} className="btn btn-primary"><Plus size={16} />{t('newTask')}</button>} />
       ) : view === 'board' ? (
@@ -213,6 +215,7 @@ export default function Tasks() {
           {visible.length === 0 && <Empty icon={ListTodo} title={t('noMatches')} />}
         </div>
       )}
+      </Marquee>
 
       {/* Pulse + upcoming */}
       {!loading && tasks.length > 0 && (

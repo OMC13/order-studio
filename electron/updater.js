@@ -1,6 +1,6 @@
 // In-app updates from GitHub Releases (OMC13/order-studio).
 // Checks the latest release, downloads its "…Setup….exe" asset and runs it silently; the installer restarts the app.
-const { app, net, ipcMain, shell } = require('electron');
+const { app, net, ipcMain, shell, Notification } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -15,6 +15,7 @@ const newer = (a, b) => { const x = parse(a); const y = parse(b); for (let i = 0
 let latest = null; // { version, notes, url, size, name, page }
 let downloaded = null; // path of the downloaded installer
 let busy = false;
+let notified = null;
 
 async function check() {
   const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'OrderStudio' } });
@@ -74,7 +75,16 @@ function setup(getWin, beforeQuit) {
   const auto = async () => {
     try {
       const info = await check();
-      if (info.available) getWin()?.webContents.send('update:available', info);
+      if (info.available) {
+        getWin()?.webContents.send('update:available', info);
+        // a Windows notification too (once per version)
+        if (Notification.isSupported() && notified !== info.version) {
+          notified = info.version;
+          const n = new Notification({ title: `Order Studio ${info.version}`, body: 'A new version is available. Click to update.', silent: false });
+          n.on('click', () => { const w = getWin(); if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); w.webContents.send('update:open'); } });
+          n.show();
+        }
+      }
     } catch { /* offline */ }
   };
   setTimeout(auto, 8000);

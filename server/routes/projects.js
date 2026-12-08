@@ -63,7 +63,7 @@ router.post('/', async (req, res) => {
   try {
     const {
       client_id, title, description, type, price,
-      start_date, deadline, status, image_url, notes, priority
+      start_date, deadline, status, image_url, notes, priority, folder_path
     } = req.body;
 
     // Check if client exists
@@ -76,10 +76,10 @@ router.post('/', async (req, res) => {
     const result = await run(
       `INSERT INTO projects (
         client_id, title, description, type, price,
-        start_date, deadline, status, image_url, notes, priority
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        start_date, deadline, status, image_url, notes, priority, folder_path
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [client_id, title, description, type, price || 0,
-       start_date, deadline, status || 'Inactive', image_url, notes, priority || 'Medium']
+       start_date, deadline, status || 'Inactive', image_url, notes, priority || 'Medium', folder_path || null]
     );
 
     const project = await get('SELECT * FROM projects WHERE id = ?', [result.id]);
@@ -163,17 +163,17 @@ router.put('/:id', async (req, res) => {
 
     const {
       client_id, title, description, type, price,
-      start_date, deadline, image_url, notes, priority
+      start_date, deadline, image_url, notes, priority, folder_path
     } = req.body;
 
     await run(
       `UPDATE projects SET
         client_id = ?, title = ?, description = ?, type = ?, price = ?,
-        start_date = ?, deadline = ?, status = ?, image_url = ?, notes = ?, priority = ?,
+        start_date = ?, deadline = ?, status = ?, image_url = ?, notes = ?, priority = ?, folder_path = ?,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?`,
       [client_id, title, description, type, price,
-       start_date, deadline, status, image_url, notes, priority || 'Medium', req.params.id]
+       start_date, deadline, status, image_url, notes, priority || 'Medium', folder_path || null, req.params.id]
     );
 
     const project = await get('SELECT * FROM projects WHERE id = ?', [req.params.id]);

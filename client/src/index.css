@@ -136,6 +136,16 @@
   .map-node:hover > circle:first-child { opacity: .3; }
   .pop-in { animation: pop-in .14s cubic-bezier(.22,1,.36,1) both; }
   @keyframes pop-in { from { opacity: 0; transform: scale(.97) translateY(-4px); } to { opacity: 1; transform: none; } }
+  [data-marquee] { outline: 2px solid rgb(var(--brand)); outline-offset: 3px; border-radius: 1.4rem; }
+  .dash-editing .react-grid-item { outline: 2px dashed rgb(var(--brand) / .45); outline-offset: 2px; border-radius: 28px; }
+  .react-grid-item.react-grid-placeholder { background: rgb(var(--brand)); opacity: .14; border-radius: 28px; }
+  .react-grid-item > .react-resizable-handle { z-index: 25; }
+  .react-grid-item > .react-resizable-handle::after { border-color: rgb(var(--brand)) !important; }
+  /* dark mode: no coloured glow, just a soft dark shadow */
+  .dark .shadow-glow, .dark .btn-primary, .dark .chip-on { box-shadow: 0 10px 24px -14px rgb(0 0 0 / .7) !important; }
+  .dark .btn-primary:hover { box-shadow: 0 12px 26px -14px rgb(0 0 0 / .8), 0 0 0 1px rgb(255 255 255 / .06) inset !important; }
+  .update-toast { animation: update-in .5s cubic-bezier(.22,1.2,.36,1) both; }
+  @keyframes update-in { from { opacity: 0; transform: translateX(40px) scale(.96); } to { opacity: 1; transform: none; } }
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
 }

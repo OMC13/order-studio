@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Check, Kanban, Loader2, Save } from 'lucide-react';
 import { Modal, Field, SearchSelect } from './ui';
 import { boardsAPI, projectsAPI, errorMessage } from '../lib/api';
-import { cn } from '../lib/utils';
+import { assetUrl, cn } from '../lib/utils';
 import { useApp } from '../context/AppContext';
 
 export const BOARD_COLORS = {
@@ -33,11 +33,12 @@ export default function BoardModal({ open, board, projectId, onClose, onSaved })
   useEffect(() => {
     if (!open) return;
     projectsAPI.getAll().then((r) => setProjects(r.data)).catch(() => {});
-    setForm(board ? { title: board.title, description: board.description || '', color: board.color || 'indigo', project_id: board.project_id || '' }
-      : { title: '', description: '', color: 'indigo', project_id: projectId || '' });
+    setForm(board ? { title: board.title, description: board.description || '', color: board.color || 'indigo', project_id: board.project_id || '', use_cover: board.use_cover !== 0 }
+      : { title: '', description: '', color: 'indigo', project_id: projectId || '', use_cover: true });
     setTemplate('basic');
   }, [open, board, projectId]);
 
+  const cover = projects.find((p) => p.id === form.project_id)?.image_url;
   const save = async (e) => {
     e?.preventDefault();
     if (!form.title?.trim()) return;
@@ -59,11 +60,17 @@ export default function BoardModal({ open, board, projectId, onClose, onSaved })
         <button type="submit" form="board-form" disabled={saving || !form.title?.trim()} className="btn btn-primary">{saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}{board ? t('save') : t('createBoard')}</button>
       </>}>
       <form id="board-form" onSubmit={save} className="space-y-5 pt-2">
-        <div className={cn('h-28 rounded-2xl bg-gradient-to-br p-4 flex items-end transition-all duration-300', BOARD_COLORS[form.color || 'indigo'])}>
-          <p className="font-display text-xl font-extrabold text-white drop-shadow truncate">{form.title || t('boardTitlePh')}</p>
+        <div className={cn('relative h-28 rounded-2xl bg-gradient-to-br p-4 flex items-end overflow-hidden transition-all duration-300', BOARD_COLORS[form.color || 'indigo'])}>
+          {cover && form.use_cover && <><img src={assetUrl(cover)} alt="" className="absolute inset-0 w-full h-full object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" /></>}
+          <p className="relative font-display text-xl font-extrabold text-white drop-shadow truncate">{form.title || t('boardTitlePh')}</p>
         </div>
+        {cover && (
+          <label className="flex items-center gap-2.5 text-sm font-medium text-ink-2 cursor-pointer">
+            <input type="checkbox" checked={!!form.use_cover} onChange={(e) => setForm({ ...form, use_cover: e.target.checked })} />{t('useProjectCover')}
+          </label>
+        )}
         <Field label={`${t('boardTitle')} *`}><input autoFocus className="field text-base font-semibold" value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t('boardTitlePh')} /></Field>
-        <Field label={t('color')}>
+        <Field label={cover && form.use_cover ? t('colorOptional') : t('color')}>
           <div className="flex flex-wrap gap-2.5">
             {Object.entries(BOARD_COLORS).map(([k, g]) => (
               <button type="button" key={k} onClick={() => setForm({ ...form, color: k })} className={cn('w-12 h-9 rounded-xl bg-gradient-to-br grid place-items-center transition-transform hover:scale-105', g, form.color === k && 'ring-2 ring-brand ring-offset-2 ring-offset-card')}>

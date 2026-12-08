@@ -8,7 +8,7 @@ import { PRIORITIES } from '../lib/constants';
 import { assetUrl, cn, toInputDate } from '../lib/utils';
 import { useApp } from '../context/AppContext';
 
-const EMPTY = { client_id: '', title: '', description: '', type: '', price: 0, start_date: '', deadline: '', status: 'Inactive', image_url: '', priority: 'Medium', notes: '' };
+const EMPTY = { client_id: '', title: '', description: '', type: '', price: 0, start_date: '', deadline: '', status: 'Inactive', image_url: '', priority: 'Medium', notes: '', folder_path: '' };
 
 export default function ProjectModal({ open, project, defaultClientId, onClose, onSaved }) {
   const { t, toast, bump } = useApp();
@@ -113,6 +113,12 @@ export default function ProjectModal({ open, project, defaultClientId, onClose, 
           </Field>
           <Field label={t('description')}>
             <textarea className="field" rows={4} value={form.description || ''} onChange={(e) => set('description', e.target.value)} placeholder={t('descriptionPh')} />
+          </Field>
+          <Field label={t('localFolder')} hint={t('projectFolderHint')}>
+            <div className="flex gap-2">
+              <input className="field font-mono text-[13px]" dir="ltr" value={form.folder_path || ''} onChange={(e) => set('folder_path', e.target.value)} placeholder="D:\Projects\…" />
+              {window.orderStudio?.pickFolder && <button type="button" onClick={async () => { const f = await window.orderStudio.pickFolder(); if (f) set('folder_path', f); }} className="btn btn-soft h-11 shrink-0">{t('browse')}</button>}
+            </div>
           </Field>
           <Field label={`${t('type')} *`}>
             <SearchSelect value={form.type} onChange={(v) => set('type', v)} options={typeOptions} groupBy="category" placeholder={t('selectType')} searchPlaceholder={t('searchTypes')}

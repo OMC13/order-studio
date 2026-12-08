@@ -1,17 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pin, StickyNote, Users, X } from 'lucide-react';
 import { iconOf, Page, PageHeader, SearchInput, Popover, MenuItem, Avatar, Empty, Skeletons } from '../components/ui';
-import { FilterChips } from '../components/collection';
+import { FilterChips, SelectionBar } from '../components/collection';
+import Marquee, { applyMarquee } from '../components/Marquee';
+import { Star, MousePointerClick } from 'lucide-react';
 import { NoteComposer, NoteCard, useNoteActions, NOTE_GRID } from '../components/Notes';
 import { notesAPI, errorMessage } from '../lib/api';
-import { usePersistentState, useProgressive } from '../lib/hooks';
+import { usePersistentState, useProgressive, useSelection } from '../lib/hooks';
 import { cn } from '../lib/utils';
 import { useApp } from '../context/AppContext';
 
 const MASONRY = NOTE_GRID;
 
 export default function Notes() {
-  const { t, dataVersion, toast } = useApp();
+  const { t, dataVersion, toast, confirm, bump } = useApp();
+  const selection = useSelection();
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -47,10 +50,17 @@ export default function Notes() {
   const [othersShown, MoreNotes] = useProgressive(filter ? visible : others, 36, `${search}|${filter}|${clientId}`);
   const focused = clientsInNotes.find((c) => c.id === clientId);
 
+  const removeSelected = async () => {
+    if (!(await confirm({ title: t('deleteNNotes', { n: selection.ids.length }), message: t('cannotUndo') }))) return;
+    await Promise.allSettled(selection.ids.map((id) => notesAPI.delete(id))); selection.exit(); toast(t('deleted')); bump();
+  };
+  const patchSelected = async (data) => { await Promise.allSettled(selection.ids.map((id) => notesAPI.update(id, data))); bump(); };
+
   const grid = (list) => (
     <div className={MASONRY}>
       {list.map((n, i) => (
-        <div key={n.id} className="rise" style={{ animationDelay: `${Math.min(i, 10) * 25}ms` }}>
+        <div key={n.id} data-select-id={n.id} className={cn('rise rounded-md', selection.has(n.id) && 'ring-2 ring-brand ring-offset-2 ring-offset-canvas')} style={{ animationDelay: `${Math.min(i, 10) * 25}ms` }}
+          onClickCapture={(e) => { if (selection.mode || e.ctrlKey || e.metaKey) { e.stopPropagation(); e.preventDefault(); selection.mode ? selection.toggle(n.id) : selection.begin(n.id); } }}>
           <NoteCard note={n} onEdit={actions.edit} onOpen={actions.open} onPatch={actions.patch} onDelete={actions.remove} />
         </div>
       ))}
@@ -64,6 +74,7 @@ export default function Notes() {
       <div className="max-w-3xl mb-10"><NoteComposer /></div>
 
       <div className="flex flex-wrap items-center gap-3 mb-7">
+        <button onClick={() => (selection.mode ? selection.exit() : selection.begin())} className={cn('btn h-10', selection.mode ? 'btn-primary' : 'btn-soft')}><MousePointerClick size={16} />{t('select')}</button>
         <SearchInput value={search} onChange={setSearch} placeholder={t('searchNotes')} className="flex-1 min-w-[220px] max-w-md" />
         <FilterChips allLabel={t('all')} total={notes.length} value={filter} onChange={setFilter}
           options={[{ value: 'important', label: t('important'), count: notes.filter((n) => n.important).length, dot: 'bg-warn' }, { value: 'pinned', label: t('pinned'), count: notes.filter((n) => n.pinned).length, dot: 'bg-brand' }]} />
@@ -90,6 +101,7 @@ export default function Notes() {
         )}
       </div>
 
+      <Marquee onSelect={applyMarquee(selection)} className="min-h-[50vh]">
       {loading ? <div className={MASONRY}><Skeletons count={6} className="aspect-square rounded-md" /></div> : visible.length === 0 ? (
         <Empty icon={StickyNote} title={notes.length ? t('noMatches') : t('noNotesYet')} text={notes.length ? t('noMatchesText') : t('noNotesText')} />
       ) : (
@@ -105,6 +117,9 @@ export default function Notes() {
           {MoreNotes}
         </>
       )}
+      </Marquee>
+      <SelectionBar selection={selection} total={visible.length} allIds={visible.map((n) => n.id)} onDelete={removeSelected}
+        extra={<button disabled={!selection.ids.length} onClick={() => patchSelected({ important: true })} className="btn btn-ghost btn-sm"><Star size={14} />{t('important')}</button>} />
     </Page>
   );
 }

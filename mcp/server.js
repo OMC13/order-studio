@@ -69,7 +69,7 @@ const slimProject = (p) => ({ id: p.id, title: p.title, client_id: p.client_id, 
 const slimClient = (c) => ({ id: c.id, name: c.full_name, company: c.company_name, status: c.status, email: c.email, phone: c.phone, projects: c.project_count, folder: c.folder_path });
 
 const server = new McpServer({ name: 'order-studio', version: '1.0.0' }, {
-  instructions: `Order Studio is the user's local freelance manager (clients → projects → tasks, payments, notes, Kanban boards, invoices).
+  instructions: `Order Studio is the user's local manager. It has workspaces (list_workspaces / switch_workspace), each with its own data: freelance (clients → projects → tasks, payments, notes, Kanban boards, invoices), content creation (content pipeline per platform) and small business (products, orders, expenses).
 Statuses are automatic: a project is Inactive with no tasks, Active with open tasks, Completed when all tasks are done; only Postponed / Canceled are set by hand. Client status follows their projects.
 Prefer reading before writing, and confirm with the user before bulk or destructive changes. Money amounts are plain numbers in the user's currency.
 Project types: ${TYPES.join(', ')}.`,
@@ -246,6 +246,49 @@ tool('create_board', 'Create a Kanban board; when linked to a project, its tasks
 }, async (a) => POST('/boards', { title: a.title, project_id: a.project_id || null, lists: a.lists || ['To do', 'Doing', 'Done'] }));
 tool('add_board_card', 'Add a card to a board list (in a project board this also creates a task).', { list_id: z.number().int(), title: z.string() },
   async ({ list_id, title }) => POST(`/boards/lists/${list_id}/cards`, { title }));
+
+/* ── Workspaces (each has its own data) ───────────────── */
+tool('list_workspaces', 'List workspaces (Freelance, Content creator, Small business…) and which one is active. All other tools work on the active one.', {}, async () => GET('/workspaces'), RO);
+tool('switch_workspace', 'Make another workspace active (by id or name).', { workspace: z.string() }, async ({ workspace }) => {
+  const r = await GET('/workspaces');
+  const w = r.list.find((x) => x.id === workspace || x.name.toLowerCase() === workspace.toLowerCase());
+  if (!w) throw new Error('Workspace not found: ' + workspace);
+  return POST(`/workspaces/${w.id}/activate`);
+});
+
+/* ── Content creators ───────────────────────────────── */
+const contentFields = {
+  title: z.string().optional(), description: z.string().optional(), platforms: z.array(z.enum(['youtube', 'instagram', 'tiktok', 'facebook', 'linkedin', 'twitter', 'website'])).optional(),
+  format: z.string().optional(), stage: z.enum(['Idea', 'Script', 'Production', 'Editing', 'Scheduled', 'Published']).optional(), publish_date: z.string().optional(),
+  url: z.string().optional(), folder_path: z.string().optional().describe('Local folder with this content'), client_id: z.number().int().optional().describe('Sponsor / brand client'),
+  deal_amount: z.number().optional(), views: z.number().int().optional(), likes: z.number().int().optional(), comments: z.number().int().optional(), notes: z.string().optional(),
+};
+tool('list_content', 'List videos / posts of the content pipeline.', { stage: z.string().optional() }, async ({ stage }) => (await GET('/content')).filter((c) => !stage || c.stage === stage), RO);
+tool('create_content', 'Add a video or post to the content pipeline.', { ...contentFields, title: z.string() }, async (a) => POST('/content', clean(a)));
+tool('update_content', 'Update a content item (e.g. move it to another stage, add views).', { id: z.number().int(), ...contentFields }, async ({ id, ...a }) => PUT(`/content/${id}`, clean(a)));
+
+/* ── Small business ─────────────────────────────────── */
+const productFields = { name: z.string().optional(), sku: z.string().optional(), category: z.string().optional(), price: z.number().optional(), cost: z.number().optional(), stock: z.number().int().optional(), folder_path: z.string().optional(), description: z.string().optional() };
+tool('list_products', 'List products with price, cost and stock.', {}, async () => GET('/products'), RO);
+tool('create_product', 'Add a product.', { ...productFields, name: z.string(), image_path: z.string().optional() }, async ({ image_path, ...a }) => {
+  if (image_path) a.image_url = await uploadLocal(image_path, 'asset');
+  return POST('/products', clean(a));
+});
+tool('update_product', 'Update a product (price, stock…). image_path replaces the photo with a local image.', { id: z.number().int(), ...productFields, image_path: z.string().optional() }, async ({ id, image_path, ...a }) => {
+  if (image_path) a.image_url = await uploadLocal(image_path, 'asset');
+  return PUT(`/products/${id}`, clean(a));
+});
+tool('list_orders', 'List orders (sales) with totals and status.', { status: z.string().optional() }, async ({ status }) => (await GET('/orders')).filter((o) => !status || o.status === status), RO);
+tool('create_order', 'Record a sale. Stock of the products goes down automatically.', {
+  customer_name: z.string().optional(), phone: z.string().optional(), address: z.string().optional(), client_id: z.number().int().optional(),
+  channel: z.string().optional(), status: z.string().optional(), date: z.string().optional(), shipping: z.number().optional(), discount: z.number().optional(), notes: z.string().optional(),
+  items: z.array(z.object({ product_id: z.number().int().optional(), name: z.string(), qty: z.number(), price: z.number() })),
+}, async (a) => POST('/orders', clean(a)));
+tool('update_order', 'Change an order (e.g. status → Shipped, Delivered, Paid, Canceled).', { id: z.number().int(), status: z.string().optional(), notes: z.string().optional() }, async ({ id, ...a }) => PUT(`/orders/${id}`, clean(a)));
+tool('record_expense', 'Record a purchase / expense. With product_id + qty it restocks that product.', {
+  title: z.string(), amount: z.number(), supplier: z.string().optional(), category: z.string().optional(), date: z.string().optional(), product_id: z.number().int().optional(), qty: z.number().int().optional(),
+}, async (a) => POST('/expenses', clean(a)));
+tool('business_stats', 'Sales, expenses, profit and low-stock products.', {}, async () => GET('/business/stats'), RO);
 
 (async () => {
   await server.connect(new StdioServerTransport());

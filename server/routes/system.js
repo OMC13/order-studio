@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const db = require('../database/db');
-const { DATA_DIR, UPLOADS_DIR, DB_PATH } = require('../paths');
+const { DATA_DIR, UPLOADS_DIR } = require('../paths');
 
 const openInOS = (target) => {
   const cmd = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
@@ -21,13 +21,14 @@ router.post('/open-folder', (req, res) => {
   try { openInOS(folder); res.json({ ok: true }); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-router.get('/info', (req, res) => res.json({ dataDir: DATA_DIR, dbPath: DB_PATH, version: process.env.ORDER_STUDIO_VERSION || 'dev' }));
+router.get('/info', (req, res) => res.json({ dataDir: DATA_DIR, dbPath: db.currentPath(), version: process.env.ORDER_STUDIO_VERSION || 'dev' }));
 
 router.post('/open-data-folder', (req, res) => { openInOS(DATA_DIR); res.json({ ok: true }); });
 
 // Import an old Ordio installation (its database + uploaded images/files)
 router.post('/import-ordio', async (req, res) => {
   try {
+    const DB_PATH = db.currentPath(); // import into the active workspace
     let src = String(req.body?.path || '').trim().replace(/^"|"$/g, '');
     if (!src) return res.status(400).json({ error: 'No folder path given' });
     // accept an Ordio folder, an Order Studio (web version) folder, their server/data folders, or a .db file

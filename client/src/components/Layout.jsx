@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell, Briefcase, ChevronsLeft, ChevronsRight, HandCoins, Languages, LayoutGrid, ListTodo, Moon, Plus, Search,
-  Settings, Sun, UserPlus, Users, Wallet, Clock, AlertTriangle, FolderPlus, ListPlus, StickyNote, Kanban, FolderOpen, Download, Loader2, Waypoints, ReceiptText, Plug, Copy, CheckCircle2, Unplug,
+  Clapperboard, ShoppingBag, Package, ShoppingCart, Settings, Sun, UserPlus, Users, Wallet, Clock, AlertTriangle, FolderPlus, ListPlus, StickyNote, Kanban, FolderOpen, Download, Loader2, Waypoints, ReceiptText, Plug, Copy, CheckCircle2, Unplug,
 } from 'lucide-react';
 import { Popover, MenuItem, MenuLabel, Avatar, Modal, Field, Segmented } from './ui';
 import CommandPalette from './CommandPalette';
@@ -14,7 +14,11 @@ import PaymentModal from './PaymentModal';
 import { NoteModal, NoteView } from './Notes';
 import BoardModal from './BoardModal';
 import TitleBar from './TitleBar';
-import { useUpdates, UpdateBadge, UpdateModal } from './Updates';
+import { WorkspaceSwitcher, useWorkspace } from './Workspaces';
+import { ContentModal, ProductModal, OrderModal, ExpenseModal } from './ModuleModals';
+import { MODULES } from '../lib/workspaces';
+import SupportButton from './Support';
+import { useUpdates, UpdateBadge, UpdateModal, UpdateToast } from './Updates';
 import { ContextMenuHost } from './ContextMenu';
 import { projectsAPI, tasksAPI, systemAPI, errorMessage } from '../lib/api';
 import { usePersistentState, useHotkey } from '../lib/hooks';
@@ -46,7 +50,7 @@ function Logo({ collapsed }) {
   );
 }
 
-function Notifications() {
+function Notifications({ update, onUpdate }) {
   const { t, dataVersion } = useApp();
   const nav = useNavigate();
   const [items, setItems] = useState([]);
@@ -71,11 +75,11 @@ function Notifications() {
     } catch { /* offline */ }
   }, []);
   useEffect(() => { load(); const i = setInterval(load, 60000); return () => clearInterval(i); }, [load, dataVersion]);
-  const unread = items.filter((i) => !seen.includes(i.id)).length;
+  const unread = items.filter((i) => !seen.includes(i.id)).length + (update?.available && !seen.includes(`upd-${update.version}`) ? 1 : 0);
 
   return (
     <Popover width={360} align="end" onOpenChange={undefined} trigger={(open) => (
-      <button onClick={() => setTimeout(() => setSeen(items.map((i) => i.id)), 1200)} className={cn('relative btn btn-ghost btn-icon h-10 w-10', open && 'bg-raised text-ink')} title={t('notifications')}>
+      <button onClick={() => setTimeout(() => setSeen([...items.map((i) => i.id), ...(update?.available ? [`upd-${update.version}`] : [])]), 1200)} className={cn('relative btn btn-ghost btn-icon h-10 w-10', open && 'bg-raised text-ink')} title={t('notifications')}>
         <Bell size={19} />
         <AnimatePresence>{unread > 0 && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} className="absolute top-1.5 end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-bad text-white text-[10px] font-bold grid place-items-center ring-2 ring-canvas">{unread > 99 ? '99+' : unread}</motion.span>}</AnimatePresence>
       </button>
@@ -83,7 +87,13 @@ function Notifications() {
       {(close) => (
         <div>
           <div className="px-2.5 pt-1.5 pb-2 flex items-center justify-between"><p className="font-display font-bold text-ink">{t('notifications')}</p><span className="text-[11px] text-ink-3">{t('next48h')}</span></div>
-          {items.length === 0 && <div className="py-8 text-center text-sm text-ink-3">{t('allClear')}</div>}
+          {update?.available && (
+            <button onClick={() => { close(); onUpdate(); }} className="w-full flex items-start gap-3 p-2.5 rounded-xl bg-brand-soft/60 hover:bg-brand-soft text-start transition-colors mb-1">
+              <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0 bg-brand text-brand-on"><Download size={16} /></span>
+              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-ink">{t('updateAvailable')}</span><span className="block text-[11px] text-ink-3">Order Studio {update.version}</span></span>
+            </button>
+          )}
+          {items.length === 0 && !update?.available && <div className="py-8 text-center text-sm text-ink-3">{t('allClear')}</div>}
           {items.slice(0, 40).map((n) => (
             <button key={n.id} onClick={() => { close(); nav(n.link); }} className="w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-raised/70 text-start transition-colors">
               <span className={cn('w-9 h-9 rounded-xl grid place-items-center shrink-0', n.d < 0 ? 'bg-bad/10 text-bad' : 'bg-warn/15 text-warn')}>{n.d < 0 ? <AlertTriangle size={16} /> : <Clock size={16} />}</span>
@@ -199,6 +209,10 @@ function GlobalModals() {
       <PaymentModal open={r.kind === 'payment'} payment={r.item} projectId={r.projectId} onClose={clearCreate} onSaved={r.onSaved} />
       <NoteModal open={r.kind === 'note'} note={r.item} initialTags={r.tags} onClose={clearCreate} onSaved={r.onSaved} />
       <NoteView open={r.kind === 'noteView'} note={r.kind === 'noteView' ? r.item : null} onClose={clearCreate} />
+      <ContentModal open={r.kind === 'content'} item={r.item} stage={r.stage} onClose={clearCreate} onSaved={r.onSaved} />
+      <ProductModal open={r.kind === 'product'} item={r.item} onClose={clearCreate} onSaved={r.onSaved} />
+      <OrderModal open={r.kind === 'order'} item={r.item} onClose={clearCreate} onSaved={r.onSaved} />
+      <ExpenseModal open={r.kind === 'expense'} item={r.item} onClose={clearCreate} onSaved={r.onSaved} />
       <BoardModal open={r.kind === 'board'} board={r.item} projectId={r.projectId} onClose={clearCreate} onSaved={r.onSaved} />
     </>
   );
@@ -214,17 +228,9 @@ export default function Layout({ children }) {
   const location = useLocation();
   useHotkey('mod+k', useCallback(() => setPalette((p) => !p), []));
 
-  const nav = [
-    { to: '/', label: t('dashboard'), icon: LayoutGrid, end: true },
-    { to: '/notes', label: t('quickNotes'), icon: StickyNote },
-    { to: '/projects', label: t('projects'), icon: Briefcase },
-    { to: '/boards', label: t('boards'), icon: Kanban },
-    { to: '/tasks', label: t('tasks'), icon: ListTodo },
-    { to: '/clients', label: t('clients'), icon: Users },
-    { to: '/map', label: t('workMap'), icon: Waypoints },
-    { to: '/finance', label: t('finance'), icon: Wallet },
-    { to: '/invoices', label: t('invoices'), icon: ReceiptText },
-  ];
+  const ws = useWorkspace();
+  const nav = ws.modules.map((k) => ({ to: MODULES[k].path, label: ws.label(k), icon: MODULES[k].icon, end: MODULES[k].end, key: k }));
+  const has = (k) => ws.modules.includes(k);
   const isActive = (n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to));
 
   const desktop = !!window.orderStudio?.minimize;
@@ -236,8 +242,9 @@ export default function Layout({ children }) {
       {/* Sidebar */}
       <motion.aside animate={{ width: collapsed ? 92 : 272 }} transition={{ type: 'spring', stiffness: 300, damping: 34 }}
         className="hidden md:flex flex-col shrink-0 h-full bg-side px-4 py-5 relative z-20">
-        <div className="px-2.5"><Logo collapsed={collapsed} /></div>
-        <nav className="mt-7 space-y-1 overflow-y-auto min-h-0 -mx-1 px-1 pb-2 no-scrollbar">
+        {!window.orderStudio?.minimize && <div className="px-2.5 mb-5"><Logo collapsed={collapsed} /></div>}
+        <WorkspaceSwitcher collapsed={collapsed} />
+        <nav className="mt-4 space-y-1 overflow-y-auto min-h-0 -mx-1 px-1 pb-2 no-scrollbar">
           {nav.map((n) => {
             const active = isActive(n);
             return (
@@ -262,12 +269,16 @@ export default function Layout({ children }) {
             {(close) => (
               <div>
                 <MenuLabel>{t('create')}</MenuLabel>
-                <MenuItem icon={FolderPlus} onClick={() => { close(); requestCreate('project'); }}>{t('project')}</MenuItem>
-                <MenuItem icon={UserPlus} onClick={() => { close(); requestCreate('client'); }}>{t('client')}</MenuItem>
-                <MenuItem icon={ListPlus} onClick={() => { close(); requestCreate('task'); }}>{t('task')}</MenuItem>
-                <MenuItem icon={HandCoins} onClick={() => { close(); requestCreate('payment'); }}>{t('payment')}</MenuItem>
+                {has('content') && <MenuItem icon={Clapperboard} onClick={() => { close(); requestCreate('content'); }}>{t('contentItem')}</MenuItem>}
+                {has('orders') && <MenuItem icon={ShoppingBag} onClick={() => { close(); requestCreate('order'); }}>{t('order')}</MenuItem>}
+                {has('products') && <MenuItem icon={Package} onClick={() => { close(); requestCreate('product'); }}>{t('product')}</MenuItem>}
+                {has('expenses') && <MenuItem icon={ShoppingCart} onClick={() => { close(); requestCreate('expense'); }}>{t('expense')}</MenuItem>}
+                {has('projects') && <MenuItem icon={FolderPlus} onClick={() => { close(); requestCreate('project'); }}>{ws.label('projects')}</MenuItem>}
+                {has('clients') && <MenuItem icon={UserPlus} onClick={() => { close(); requestCreate('client'); }}>{ws.label('clients')}</MenuItem>}
+                {has('projects') && <MenuItem icon={ListPlus} onClick={() => { close(); requestCreate('task'); }}>{t('task')}</MenuItem>}
+                {has('finance') && <MenuItem icon={HandCoins} onClick={() => { close(); requestCreate('payment'); }}>{t('payment')}</MenuItem>}
                 <MenuItem icon={StickyNote} onClick={() => { close(); requestCreate('note'); }}>{t('note')}</MenuItem>
-                <MenuItem icon={Kanban} onClick={() => { close(); requestCreate('board'); }}>{t('board')}</MenuItem>
+                {has('boards') && <MenuItem icon={Kanban} onClick={() => { close(); requestCreate('board'); }}>{t('board')}</MenuItem>}
               </div>
             )}
           </Popover>
@@ -291,7 +302,8 @@ export default function Layout({ children }) {
           </button>
           <div className="flex items-center gap-1 ms-auto">
             <UpdateBadge info={updates.info} onClick={() => updates.setOpen(true)} />
-            <Notifications />
+            <SupportButton />
+            <Notifications update={updates.info} onUpdate={() => updates.setOpen(true)} />
             <button onClick={toggleTheme} className="btn btn-ghost btn-icon h-10 w-10" title={isDark ? t('lightMode') : t('darkMode')}>
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span key={isDark ? 'sun' : 'moon'} initial={{ rotate: -90, opacity: 0, scale: 0.6 }} animate={{ rotate: 0, opacity: 1, scale: 1 }} exit={{ rotate: 90, opacity: 0, scale: 0.6 }} transition={{ duration: 0.25 }}>
@@ -318,7 +330,7 @@ export default function Layout({ children }) {
         </main>
 
         {/* Mobile bottom nav */}
-        <nav className="md:hidden shrink-0 grid grid-cols-9 glass ring-1 ring-line/50 mx-3 mb-3 rounded-2xl p-1">
+        <nav className="md:hidden shrink-0 flex overflow-x-auto [&>a]:min-w-[64px] [&>a]:flex-1 glass ring-1 ring-line/50 mx-3 mb-3 rounded-2xl p-1">
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className={cn('relative flex flex-col items-center justify-center gap-0.5 h-14 rounded-xl text-[10px] font-semibold', isActive(n) ? 'text-brand-ink' : 'text-ink-3')}>
               {isActive(n) && <motion.span layoutId="mnav" className="absolute inset-0 rounded-xl bg-brand-soft" />}
@@ -330,6 +342,7 @@ export default function Layout({ children }) {
 
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onUpdates={() => updates.setOpen(true)} />
+      <UpdateToast info={updates.info} onOpen={() => updates.setOpen(true)} />
       <UpdateModal open={updates.open} onClose={() => updates.setOpen(false)} info={updates.info} setInfo={updates.setInfo} />
       <MemoModals />
       <ContextMenuHost />

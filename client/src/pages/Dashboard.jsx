@@ -1,18 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-// Dashboard widgets: id → default width. Order / visibility / width are saved per device.
-const WIDGETS = [
-  { id: 'notes', w: 'full' }, { id: 'stats', w: 'full' }, { id: 'timeline', w: 'half' }, { id: 'upNext', w: 'half' },
-  { id: 'activeClients', w: 'half' }, { id: 'potentialClients', w: 'half' },
-];
-const WIDGET_LABEL = { notes: 'importantNotes', stats: 'statsWidget', timeline: 'projectTimeline', upNext: 'upNext', activeClients: 'activeClients', potentialClients: 'potentialClients' };
-const normalizeLayout = (saved) => {
-  const list = (Array.isArray(saved) ? saved : []).filter((w) => WIDGETS.some((d) => d.id === w.id));
-  WIDGETS.forEach((d) => { if (!list.some((w) => w.id === d.id)) list.push({ id: d.id, w: d.w, hidden: false }); });
-  return list;
-};
-
 /* Clients as circles (active = focus their tasks, potential = open profile) */
 function ClientCircles({ clients, focusId, onClick, onMenu, faded, badge }) {
   return (
@@ -35,14 +23,19 @@ function ClientCircles({ clients, focusId, onClick, onMenu, faded, badge }) {
 }
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Briefcase, CheckCheck, Crosshair, ListTodo, Pencil, Plus, Trash2, Users, Wallet, X, Sparkles, Star, StickyNote, SlidersHorizontal, Eye, EyeOff, ChevronUp, ChevronDown, Columns2, Square, RotateCcw, UserPlus, ExternalLink, FolderPlus, Check } from 'lucide-react';
+import { Clapperboard, CalendarDays, ShoppingBag, ShoppingCart, Package, ArrowUpRight, Briefcase, CheckCheck, Crosshair, ListTodo, Pencil, Plus, Trash2, Users, Wallet, X, Sparkles, Star, StickyNote, SlidersHorizontal, Eye, EyeOff, ChevronUp, ChevronDown, Columns2, Square, RotateCcw, UserPlus, ExternalLink, FolderPlus, Check } from 'lucide-react';
 import { iconOf, Page, PageHeader, Stat, CountUp, Avatar, Progress, Tag, TaskCheck, Empty, Skeletons, Popover, MenuItem, MenuLabel, Modal, listContainer, listItem } from '../components/ui';
 import { openContextMenu } from '../components/ContextMenu';
 import { usePersistentState } from '../lib/hooks';
 import { useNavigate } from 'react-router-dom';
 import { ProjectDrawer } from '../components/Drawers';
 import { DueLabel } from '../components/ProjectCards';
-import { dashboardAPI, tasksAPI, projectsAPI, clientsAPI, notesAPI, errorMessage } from '../lib/api';
+import { dashboardAPI, tasksAPI, projectsAPI, clientsAPI, notesAPI, contentAPI, ordersAPI, businessAPI, errorMessage } from '../lib/api';
+import DashboardGrid from '../components/DashboardGrid';
+import { useWorkspace } from '../components/Workspaces';
+import { SocialIcon } from '../components/SocialIcon';
+import { CONTENT_STAGES } from '../lib/workspaces';
+import { assetUrl, compactMoney } from '../lib/utils';
 import { NoteCard, useNoteActions, NOTE_GRID } from '../components/Notes';
 import { PRIORITY_TONE } from '../lib/constants';
 import { cn, daysUntil, fmtDate, greetingKey, money, monthDay, parseDate } from '../lib/utils';
@@ -61,10 +54,18 @@ export default function Dashboard() {
   const [focusClient, setFocusClient] = useState(null);
   const [drawer, setDrawer] = useState(null);
 
+  const ws = useWorkspace();
+  const has = (k) => ws.modules.includes(k);
+  const [content, setContent] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [biz, setBiz] = useState(null);
   const load = useCallback(async () => {
     try {
       const [o, tk, p, c, n] = await Promise.all([dashboardAPI.getOverview(), tasksAPI.getAll(), projectsAPI.getAll(), clientsAPI.getAll(), notesAPI.getAll()]);
       setData(o.data); setTasks(tk.data); setProjects(p.data); setClients(c.data); setNotes(n.data.filter((x) => x.important));
+      contentAPI.getAll().then((r) => setContent(r.data)).catch(() => {});
+      ordersAPI.getAll().then((r) => setOrders(r.data)).catch(() => {});
+      businessAPI.stats().then((r) => setBiz(r.data)).catch(() => {});
     } catch (e) { toast(errorMessage(e), 'error'); } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load, dataVersion]);
@@ -104,8 +105,6 @@ export default function Dashboard() {
   const filteredProject = projects.find((p) => p.id === projectFilter);
   const potentialClients = useMemo(() => clients.filter((c) => c.status === 'Potential'), [clients]);
   const nav = useNavigate();
-  const [layout, setLayout] = usePersistentState('os-dash-widgets', null);
-  const widgets = useMemo(() => normalizeLayout(layout), [layout]);
   const [customize, setCustomize] = useState(false);
 
   const clientMenu = (e, c) => openContextMenu(e, [
@@ -150,7 +149,7 @@ export default function Dashboard() {
         </section>
     ),
     stats: (
-      <motion.div variants={listContainer} initial="hidden" animate="show" className="grid sm:grid-cols-2 xl:grid-cols-4 gap-5">
+      <motion.div variants={listContainer} initial="hidden" animate="show" className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-5">
         {loading ? <Skeletons count={4} className="h-[168px] rounded-3xl" /> : <>
           <Stat icon={Briefcase} tone="info" label={t('activeProjects')} value={<CountUp value={data?.stats?.activeProjects} />} sub={t('ofTotal', { n: data?.stats?.totalProjects || 0 })} onClick={() => {}} />
           <Stat icon={ListTodo} tone="warn" label={t('openTasks')} value={<CountUp value={openTasks.length} />} sub={t('dueThisWeek', { n: weekDue })} />
@@ -222,9 +221,84 @@ export default function Dashboard() {
           : <ClientCircles clients={potentialClients} faded onMenu={clientMenu} onClick={(c) => nav(`/clients/${c.id}`)} />}
       </section>
     ),
+    contentStats: (
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-5">
+        <Stat icon={Clapperboard} tone="violet" label={t('inProgress')} value={<CountUp value={content.filter((c) => !['Idea', 'Published'].includes(c.stage)).length} />} sub={t('nIdeas', { n: content.filter((c) => c.stage === 'Idea').length })} />
+        <Stat icon={CalendarDays} tone="warn" label={t('thisWeek')} value={<CountUp value={content.filter((c) => c.stage !== 'Published' && c.publish_date && daysUntil(c.publish_date) >= 0 && daysUntil(c.publish_date) <= 7).length} />} sub={t('toPublish')} />
+        <Stat icon={CheckCheck} tone="ok" label={t('published')} value={<CountUp value={content.filter((c) => c.stage === 'Published').length} />} />
+        <Stat hero icon={Wallet} label={t('brandDeals')} value={<CountUp value={content.reduce((s, c) => s + (c.deal_amount || 0), 0)} format={(v) => money(Math.round(v))} />} />
+      </div>
+    ),
+    contentPipeline: (
+      <section className="h-full rounded-[28px] bg-soft/70 dark:bg-card/60 p-5">
+        <div className="flex items-center justify-between mb-4"><h2 className="font-display text-xl font-extrabold tracking-tight text-ink">{t('pipeline')}</h2><Link to="/content" className="text-sm font-bold text-brand-ink hover:underline">{t('viewAll')}</Link></div>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2.5">
+          {CONTENT_STAGES.map((s) => (
+            <Link key={s} to="/content" className="rounded-2xl bg-card p-3.5 hover:shadow-lift transition-shadow">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-3">{t(`stage_${s}`)}</p>
+              <p className="font-display text-2xl font-extrabold text-ink mt-1">{content.filter((c) => c.stage === s).length}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+    ),
+    upcomingContent: (
+      <section className="h-full rounded-[28px] bg-soft/70 dark:bg-card/60 p-5">
+        <div className="flex items-center justify-between mb-4"><h2 className="font-display text-xl font-extrabold tracking-tight text-ink">{t('upcomingPosts')}</h2><button onClick={() => requestCreate('content')} className="btn btn-soft btn-sm"><Plus size={14} />{t('add')}</button></div>
+        <div className="space-y-2">
+          {content.filter((c) => c.stage !== 'Published').sort((a, b) => (parseDate(a.publish_date) || 8.64e15) - (parseDate(b.publish_date) || 8.64e15)).slice(0, 8).map((c) => (
+            <button key={c.id} onClick={() => requestCreate('content', { item: c })} className="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-card text-start hover:shadow-soft transition-shadow">
+              <span className="w-10 h-10 rounded-xl bg-soft overflow-hidden grid place-items-center text-ink-3 shrink-0">{c.cover_url ? <img src={assetUrl(c.cover_url)} alt="" className="w-full h-full object-cover" /> : <Clapperboard size={16} />}</span>
+              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-ink truncate">{c.title}</span><span className="flex items-center gap-1.5 text-[11px] text-ink-3">{(c.platforms || []).map((p) => <SocialIcon key={p} kind={p} size={11} />)}{t(`stage_${c.stage}`)}</span></span>
+              <span className="text-[11px] font-bold text-ink-2 whitespace-nowrap">{c.publish_date ? <DueLabel date={c.publish_date} /> : '—'}</span>
+            </button>
+          ))}
+          {content.length === 0 && <p className="text-sm text-ink-3 py-6 text-center">{t('noContentYet')}</p>}
+        </div>
+      </section>
+    ),
+    salesStats: (
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-5">
+        <Stat icon={ShoppingBag} tone="info" label={t('openOrders')} value={<CountUp value={biz?.open || 0} />} sub={t('nTotal', { n: biz?.orders || 0 })} />
+        <Stat icon={Wallet} tone="ok" label={t('salesThisMonth')} value={<CountUp value={biz?.monthSales || 0} format={(v) => money(Math.round(v))} />} />
+        <Stat icon={ShoppingCart} tone="warn" label={t('expensesModule')} value={<CountUp value={biz?.expenses || 0} format={(v) => money(Math.round(v))} />} />
+        <Stat hero icon={Wallet} label={t('profit')} value={<CountUp value={biz?.profit || 0} format={(v) => money(Math.round(v))} />} sub={t('salesMinusExpenses')} />
+      </div>
+    ),
+    recentOrders: (
+      <section className="h-full rounded-[28px] bg-soft/70 dark:bg-card/60 p-5">
+        <div className="flex items-center justify-between mb-4"><h2 className="font-display text-xl font-extrabold tracking-tight text-ink">{t('recentOrders')}</h2><button onClick={() => requestCreate('order')} className="btn btn-soft btn-sm"><Plus size={14} />{t('newOrder')}</button></div>
+        <div className="space-y-2">
+          {orders.slice(0, 8).map((o) => (
+            <button key={o.id} onClick={() => requestCreate('order', { item: o })} className="w-full flex items-center gap-3 p-3 rounded-2xl bg-card text-start hover:shadow-soft transition-shadow">
+              <span className="font-mono text-[12px] font-semibold text-ink-2">{o.number}</span>
+              <span className="flex-1 min-w-0 text-sm font-semibold text-ink truncate">{o.customer_name || o.client_name || '—'}</span>
+              <span className="text-[11px] text-ink-3">{t(`os_${o.status}`)}</span>
+              <span className="font-display font-extrabold text-ink">{money(o.total)}</span>
+            </button>
+          ))}
+          {orders.length === 0 && <p className="text-sm text-ink-3 py-6 text-center">{t('noOrdersYet')}</p>}
+        </div>
+      </section>
+    ),
+    lowStock: (
+      <section className="h-full rounded-[28px] bg-soft/70 dark:bg-card/60 p-5">
+        <div className="flex items-center justify-between mb-4"><h2 className="font-display text-xl font-extrabold tracking-tight text-ink">{t('lowStock')}</h2><Link to="/products" className="text-sm font-bold text-brand-ink hover:underline">{t('viewAll')}</Link></div>
+        <div className="space-y-2">
+          {(biz?.lowStock || []).map((p) => (
+            <div key={p.id} className="flex items-center gap-3 p-2.5 rounded-2xl bg-card">
+              <span className="w-10 h-10 rounded-xl bg-soft overflow-hidden grid place-items-center text-ink-3">{p.image_url ? <img src={assetUrl(p.image_url)} alt="" className="w-full h-full object-cover" /> : <Package size={16} />}</span>
+              <span className="flex-1 text-sm font-semibold text-ink truncate">{p.name}</span>
+              <span className="text-xs font-bold text-bad">{t('nInStock', { n: p.stock })}</span>
+            </div>
+          ))}
+          {!biz?.lowStock?.length && <p className="text-sm text-ink-3 py-6 text-center">{t('allGood')}</p>}
+        </div>
+      </section>
+    ),
     upNext: (
         <section>
-          <div className="rounded-[28px] bg-soft/70 dark:bg-card/60 p-5 sm:p-6 lg:sticky lg:top-4">
+          <div className="rounded-[28px] bg-soft/70 dark:bg-card/60 p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2.5"><h2 className="font-display text-xl font-extrabold tracking-tight text-ink">{t('upNext')}</h2><span className="text-[11px] font-bold text-ink-3 bg-raised rounded-md px-1.5 py-0.5">{streamTasks.length}</span></div>
               <Popover width={260} align="end" trigger={<button className={cn('btn btn-sm', projectFilter || focusClient ? 'btn-primary' : 'btn-soft')}><Crosshair size={14} />{t('focus')}</button>}>
@@ -286,42 +360,28 @@ export default function Dashboard() {
       <PageHeader
         eyebrow={fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}
         title={`${t(greetingKey())}${name ? `, ${name}` : ''}.`}
-        subtitle={loading ? ' ' : t('dashSubtitle', { tasks: weekDue, projects: data?.stats?.activeProjects || 0 })}
+        subtitle={loading ? ' ' : has('projects') ? t('dashSubtitle', { tasks: weekDue, projects: data?.stats?.activeProjects || 0 }) : ws.active?.name}
         actions={<>
-          <button onClick={() => setCustomize(true)} className="btn btn-ghost btn-icon h-11 w-11" title={t('customizeDashboard')}><SlidersHorizontal size={18} /></button>
+          <button onClick={() => setCustomize(!customize)} className={cn('btn h-11', customize ? 'btn-primary' : 'btn-soft')} title={t('customizeDashboard')}><SlidersHorizontal size={17} /><span className="hidden xl:inline">{t('customize')}</span></button>
           <button onClick={() => requestCreate('note')} className="btn btn-soft h-11"><StickyNote size={17} />{t('quickNote')}</button>
-          <button onClick={() => requestCreate('task')} className="btn btn-soft h-11"><Plus size={17} />{t('newTask')}</button>
-          <button onClick={() => requestCreate('project')} className="btn btn-primary h-11"><Plus size={17} />{t('newProject')}</button>
+          {has('projects') && <button onClick={() => requestCreate('task')} className="btn btn-soft h-11"><Plus size={17} />{t('newTask')}</button>}
+          {has('content') && <button onClick={() => requestCreate('content')} className="btn btn-primary h-11"><Plus size={17} />{t('newContent')}</button>}
+          {has('orders') && <button onClick={() => requestCreate('order')} className="btn btn-primary h-11"><Plus size={17} />{t('newOrder')}</button>}
+          {has('projects') && !has('content') && !has('orders') && <button onClick={() => requestCreate('project')} className="btn btn-primary h-11"><Plus size={17} />{t('newProject')}</button>}
         </>}
       />
 
-      <div className="grid lg:grid-cols-2 gap-x-8 gap-y-10">
-        {widgets.filter((w) => !w.hidden && sections[w.id]).map((w) => (
-          <div key={w.id} className={cn('min-w-0', w.w === 'full' && 'lg:col-span-2')}>{sections[w.id]}</div>
-        ))}
-      </div>
-
-      <Modal open={customize} onClose={() => setCustomize(false)} size="sm" icon={SlidersHorizontal} title={t('customizeDashboard')} subtitle={t('customizeDashSub')}
-        footer={<><button className="btn btn-ghost me-auto" onClick={() => setLayout(null)}><RotateCcw size={15} />{t('reset')}</button><button className="btn btn-primary" onClick={() => setCustomize(false)}>{t('done')}</button></>}>
-        <div className="space-y-2 pt-1">
-          {widgets.map((w, i) => {
-            const update = (patch) => setLayout(widgets.map((x) => (x.id === w.id ? { ...x, ...patch } : x)));
-            const move = (d) => { const next = [...widgets]; const j = i + d; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; setLayout(next); };
-            return (
-              <div key={w.id} className={cn('flex items-center gap-2 p-2 ps-3 rounded-2xl bg-soft transition-opacity', w.hidden && 'opacity-55')}>
-                <div className="flex flex-col -my-1">
-                  <button disabled={i === 0} onClick={() => move(-1)} className="w-6 h-5 grid place-items-center text-ink-3 hover:text-ink disabled:opacity-30"><ChevronUp size={15} /></button>
-                  <button disabled={i === widgets.length - 1} onClick={() => move(1)} className="w-6 h-5 grid place-items-center text-ink-3 hover:text-ink disabled:opacity-30"><ChevronDown size={15} /></button>
-                </div>
-                <span className="flex-1 text-sm font-semibold text-ink truncate">{t(WIDGET_LABEL[w.id])}</span>
-                <button onClick={() => update({ w: w.w === 'full' ? 'half' : 'full' })} title={w.w === 'full' ? t('fullWidth') : t('halfWidth')}
-                  className="h-8 px-2.5 rounded-lg text-[11px] font-bold text-ink-2 hover:bg-card flex items-center gap-1.5">{w.w === 'full' ? <Square size={13} /> : <Columns2 size={13} />}{w.w === 'full' ? t('fullWidth') : t('halfWidth')}</button>
-                <button onClick={() => update({ hidden: !w.hidden })} className={cn('w-8 h-8 rounded-lg grid place-items-center hover:bg-card', w.hidden ? 'text-ink-3' : 'text-brand-ink')}>{w.hidden ? <EyeOff size={15} /> : <Eye size={15} />}</button>
-              </div>
-            );
-          })}
-        </div>
-      </Modal>
+      <DashboardGrid key={ws.active?.id || 'main'} storageKey={`os-dash-${ws.active?.id || 'main'}`} editing={customize} setEditing={setCustomize} widgets={[
+        ...(has('content') ? [{ id: 'contentStats', title: t('statsWidget'), node: sections.contentStats, w: 12, h: 4 }] : []),
+        ...(has('orders') ? [{ id: 'salesStats', title: t('statsWidget'), node: sections.salesStats, w: 12, h: 4 }] : []),
+        ...(has('projects') ? [{ id: 'stats', title: t('statsWidget'), node: sections.stats, w: 12, h: 4 }] : []),
+        ...(notes.length ? [{ id: 'notes', title: t('importantNotes'), node: sections.notes, w: 12, h: 7 }] : []),
+        ...(has('content') ? [{ id: 'contentPipeline', title: t('pipeline'), node: sections.contentPipeline, w: 6, h: 5 }, { id: 'upcomingContent', title: t('upcomingPosts'), node: sections.upcomingContent, w: 6, h: 9 }] : []),
+        ...(has('orders') ? [{ id: 'recentOrders', title: t('recentOrders'), node: sections.recentOrders, w: 7, h: 9 }] : []),
+        ...(has('products') ? [{ id: 'lowStock', title: t('lowStock'), node: sections.lowStock, w: 5, h: 9 }] : []),
+        ...(has('projects') ? [{ id: 'timeline', title: t('projectTimeline'), node: sections.timeline, w: 7, h: 11 }, { id: 'upNext', title: t('upNext'), node: sections.upNext, w: 5, h: 11 }] : []),
+        ...(has('clients') ? [{ id: 'activeClients', title: t('activeClients'), node: sections.activeClients || <p className="text-sm text-ink-3">{t('noActiveClients')}</p>, w: 6, h: 6 }, { id: 'potentialClients', title: t('potentialClients'), node: sections.potentialClients, w: 6, h: 6 }] : []),
+      ]} />
 
       <ProjectDrawer project={drawer} open={!!drawer} onClose={() => setDrawer(null)} onEdit={(p) => requestCreate('project', { item: p })} onDelete={deleteProject} onChanged={load} />
     </Page>

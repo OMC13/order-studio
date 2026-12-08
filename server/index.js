@@ -20,6 +20,8 @@ const notesRouter = require('./routes/notes');
 const boardsRouter = require('./routes/boards');
 const invoicesRouter = require('./routes/invoices');
 const settingsRouter = require('./routes/settings');
+const workspacesRouter = require('./routes/workspaces');
+const modulesRouter = require('./routes/modules');
 const events = require('./events');
 const { UPLOADS_DIR } = require('./paths');
 
@@ -57,6 +59,8 @@ app.use('/api/notes', notesRouter);
 app.use('/api/boards', boardsRouter);
 app.use('/api/invoices', invoicesRouter);
 app.use('/api/settings', settingsRouter);
+app.use('/api/workspaces', workspacesRouter);
+app.use('/api', modulesRouter);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'Order Studio API is running' });
@@ -72,6 +76,8 @@ if (fs.existsSync(distDir)) {
 
 // Start the server. Used by `npm start` and by the desktop app (electron/main.js).
 function start(port = PORT, host = '127.0.0.1') {
+  const workspaces = require('./workspaces');
+  db.setPath(workspaces.dbPathOf(workspaces.read().active));
   return db.initialize().then(() => new Promise((resolve, reject) => {
     const server = app.listen(port, host, () => {
       // let the MCP server (and other tools) find us

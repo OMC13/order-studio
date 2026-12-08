@@ -112,7 +112,8 @@ export default function ProjectDetail() {
     if (!(await confirm({ title: t('deletePayment'), message: money(pay.amount) }))) return;
     await financeAPI.delete(pay.id); bump();
   };
-  const openFolder = async () => { try { await systemAPI.openFolder(client.folder_path); } catch (e) { toast(errorMessage(e), 'error'); } };
+  const folder = p?.folder_path || client?.folder_path;
+  const openFolder = async () => { try { await systemAPI.openFolder(folder); } catch (e) { toast(errorMessage(e), 'error'); } };
 
   const renderTask = (task) => (
     <motion.div key={task.id} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
@@ -250,15 +251,15 @@ export default function ProjectDetail() {
           </Card>
 
           {/* Local workspace */}
-          {client?.folder_path && (
+          {folder && (
             <motion.section variants={listItem} className="rounded-3xl p-6 bg-[#15132b] dark:bg-[#0d1117] dark:ring-1 dark:ring-line/60 text-white relative overflow-hidden">
               <div className="absolute -top-16 -end-16 w-48 h-48 rounded-full bg-[#6d5dfc]/25 blur-3xl" />
               <div className="relative flex items-start justify-between">
-                <div><h3 className="font-display font-extrabold text-lg">{t('localWorkspace')}</h3><p className="text-sm text-white/50">{t('clientFolder')}</p></div>
+                <div><h3 className="font-display font-extrabold text-lg">{t('localWorkspace')}</h3><p className="text-sm text-white/50">{p.folder_path ? t('projectFolder') : t('clientFolder')}</p></div>
                 <div className="w-11 h-11 rounded-2xl bg-white/10 grid place-items-center"><FolderOpen size={19} className="text-[#a5b4fc]" /></div>
               </div>
               <div className="relative mt-5 flex items-center gap-2 p-2 ps-3 rounded-2xl bg-white/5 ring-1 ring-white/10">
-                <HardDrive size={16} className="text-white/50 shrink-0" /><span className="flex-1 font-mono text-[12px] text-white/75 truncate" dir="ltr">{client.folder_path}</span>
+                <HardDrive size={16} className="text-white/50 shrink-0" /><span className="flex-1 font-mono text-[12px] text-white/75 truncate" dir="ltr">{folder}</span>
                 <button onClick={openFolder} className="btn btn-sm bg-white text-[#15132b] hover:bg-white/90">{t('open')}</button>
               </div>
             </motion.section>

@@ -59,7 +59,7 @@ const cardOut = (c) => ({ ...c, labels: parse(c.labels), checklist: parse(c.chec
 router.get('/', async (req, res) => {
   try {
     const boards = await all(`
-      SELECT b.*, p.title AS project_title,
+      SELECT b.*, p.title AS project_title, p.image_url AS project_cover,
         (SELECT COUNT(*) FROM board_lists l WHERE l.board_id = b.id) AS list_count,
         (SELECT COUNT(*) FROM board_cards c JOIN board_lists l ON l.id = c.list_id WHERE l.board_id = b.id) AS card_count,
         (SELECT COUNT(*) FROM board_cards c JOIN board_lists l ON l.id = c.list_id WHERE l.board_id = b.id AND c.done = 1) AS done_count
@@ -71,11 +71,11 @@ router.get('/', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
-    const { title, description = '', color = 'indigo', project_id = null, lists } = req.body;
+    const { title, description = '', color = 'indigo', project_id = null, lists, use_cover = true } = req.body;
     if (!title || !String(title).trim()) return res.status(400).json({ error: 'Title is required' });
     const id = transaction(() => {
       const d = raw();
-      const r = d.prepare('INSERT INTO boards (title, description, color, project_id) VALUES (?, ?, ?, ?)').run(String(title).trim(), description, color, project_id || null);
+      const r = d.prepare('INSERT INTO boards (title, description, color, project_id, use_cover) VALUES (?, ?, ?, ?, ?)').run(String(title).trim(), description, color, project_id || null, use_cover === false ? 0 : 1);
       const boardId = Number(r.lastInsertRowid);
       (Array.isArray(lists) ? lists : []).forEach((t, i) => d.prepare('INSERT INTO board_lists (board_id, title, position) VALUES (?, ?, ?)').run(boardId, String(t), i));
       return boardId;
@@ -87,7 +87,7 @@ router.post('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     await syncBoard(req.params.id);
-    const board = await get('SELECT b.*, p.title AS project_title, p.status AS project_status FROM boards b LEFT JOIN projects p ON p.id = b.project_id WHERE b.id = ?', [req.params.id]);
+    const board = await get('SELECT b.*, p.title AS project_title, p.status AS project_status, p.image_url AS project_cover FROM boards b LEFT JOIN projects p ON p.id = b.project_id WHERE b.id = ?', [req.params.id]);
     if (!board) return res.status(404).json({ error: 'Board not found' });
     const lists = await all('SELECT * FROM board_lists WHERE board_id = ? ORDER BY position, id', [req.params.id]);
     const cards = await all(`SELECT c.*, cl.full_name AS client_name, cl.photo_url AS client_photo_url, cl.avatar_icon AS client_avatar_icon, t.priority AS task_priority FROM board_cards c
@@ -102,8 +102,8 @@ router.put('/:id', async (req, res) => {
     const cur = await get('SELECT * FROM boards WHERE id = ?', [req.params.id]);
     if (!cur) return res.status(404).json({ error: 'Board not found' });
     const b = { ...cur, ...req.body };
-    await run('UPDATE boards SET title = ?, description = ?, color = ?, project_id = ?, starred = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      [b.title, b.description, b.color, b.project_id || null, b.starred ? 1 : 0, req.params.id]);
+    await run('UPDATE boards SET title = ?, description = ?, color = ?, project_id = ?, starred = ?, use_cover = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [b.title, b.description, b.color, b.project_id || null, b.starred ? 1 : 0, b.use_cover === false || b.use_cover === 0 ? 0 : 1, req.params.id]);
     res.json(await get('SELECT * FROM boards WHERE id = ?', [req.params.id]));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
