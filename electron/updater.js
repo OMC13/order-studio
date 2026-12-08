@@ -21,7 +21,8 @@ async function check() {
   if (r.status === 404) return { available: false, current: app.getVersion() }; // no release yet
   if (!r.ok) throw new Error(`GitHub: ${r.status}`);
   const rel = await r.json();
-  const asset = (rel.assets || []).find((a) => /setup.*\.exe$/i.test(a.name));
+  const assets = (rel.assets || []).filter((a) => /setup.*\.exe$/i.test(a.name));
+  const asset = assets.find((a) => /\d+\.\d+\.\d+/.test(a.name)) || assets[0];
   const version = String(rel.tag_name || rel.name || '').replace(/^v/i, '');
   latest = { version, notes: rel.body || '', url: asset?.browser_download_url, size: asset?.size || 0, name: asset?.name, page: rel.html_url, date: rel.published_at };
   return { available: !!asset && newer(version, app.getVersion()), current: app.getVersion(), ...latest };

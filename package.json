@@ -1,7 +1,7 @@
 {
   "name": "order-studio",
   "version": "2.2.0",
-  "description": "Order Studio — local-first projects, clients, tasks, notes, boards & finance for freelancers",
+  "description": "Local desktop manager for freelancers — clients, projects, tasks, boards, notes, finance & invoices.",
   "main": "electron/main.js",
   "private": true,
   "scripts": {
@@ -41,5 +41,6 @@
     "type": "git",
     "url": "https://github.com/OMC13/order-studio.git"
   },
-  "homepage": "https://github.com/OMC13/order-studio"
+  "homepage": "https://github.com/OMC13/order-studio",
+  "license": "MIT"
 }
