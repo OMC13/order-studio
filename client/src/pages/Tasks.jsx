@@ -35,6 +35,9 @@ export default function Tasks() {
   }, []);
   useEffect(() => { load(); }, [load, dataVersion]);
 
+  // forget a saved project filter whose project no longer exists (deleted, other workspace)
+  useEffect(() => { if (!loading && projectId && !projects.some((p) => p.id === projectId)) setProjectId(null); }, [loading, projects, projectId, setProjectId]);
+
   const isOverdue = (x) => !x.completed && x.due_date && daysUntil(x.due_date) < 0;
   const counts = { Active: tasks.filter((x) => !x.completed).length, Completed: tasks.filter((x) => x.completed).length, Overdue: tasks.filter(isOverdue).length };
 

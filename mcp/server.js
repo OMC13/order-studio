@@ -65,7 +65,7 @@ const tool = (name, description, schema, fn, annotations = {}) =>
 const RO = { readOnlyHint: true };
 const DESTRUCTIVE = { destructiveHint: true };
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
-const slimProject = (p) => ({ id: p.id, title: p.title, client_id: p.client_id, client: p.client_name, type: p.type, status: p.status, priority: p.priority, price: p.price, start_date: p.start_date, deadline: p.deadline, progress: p.progress, tasks: `${p.completedTasks}/${p.totalTasks}` });
+const slimProject = (p) => ({ id: p.id, title: p.title, client_id: p.client_id, client: p.client_name, type: p.type, status: p.status, priority: p.priority, price: p.price, start_date: p.start_date, deadline: p.deadline, progress: p.progress, tasks: (p.total_tasks ?? p.totalTasks) == null ? undefined : `${p.completed_tasks ?? p.completedTasks ?? 0}/${p.total_tasks ?? p.totalTasks}` });
 const slimClient = (c) => ({ id: c.id, name: c.full_name, company: c.company_name, status: c.status, email: c.email, phone: c.phone, projects: c.project_count, folder: c.folder_path });
 
 const server = new McpServer({ name: 'order-studio', version: '1.0.0' }, {
